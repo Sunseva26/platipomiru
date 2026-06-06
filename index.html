@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>3 Банка | Кликер + Расходы</title>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:12px;}
+        
+        .app{max-width:450px;width:100%;background:rgba(30,30,45,0.95);backdrop-filter:blur(10px);border-radius:44px;overflow:hidden;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.1);min-height:600px;}
+        
+        .bank-login-screen{padding:24px;}
+        .bank-header{text-align:center;margin-bottom:16px;}
+        .bank-icon{font-size:48px;}
+        .bank-title{font-size:24px;color:white;margin-top:8px;}
+        .bank-sub{color:#a0a0c0;font-size:12px;margin-bottom:16px;}
+        
+        .bank-selector-login{display:flex;gap:8px;margin-bottom:24px;}
+        .login-bank-btn{flex:1;padding:12px;border-radius:30px;border:none;font-weight:600;font-size:13px;cursor:pointer;background:rgba(255,255,255,0.1);color:white;transition:all 0.2s;}
+        .login-bank-btn.sevabank.active{background:#ff6b6b;color:white;}
+        .login-bank-btn.tombank.active{background:#4ecdc4;color:#1a0b2e;}
+        .login-bank-btn.eurobank.active{background:#45b7d1;color:white;}
+        
+        input{width:100%;padding:14px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.1);border-radius:30px;color:white;margin-bottom:12px;}
+        button{width:100%;padding:14px;border-radius:30px;border:none;font-weight:600;cursor:pointer;}
+        .login-btn{background:#ff6b6b;color:white;margin-bottom:8px;}
+        .register-btn{background:rgba(255,255,255,0.1);color:white;}
+        .error-msg{color:#ff8888;font-size:12px;text-align:center;margin-top:8px;}
+        
+        .main-screen{display:none;flex-direction:column;}
+        .bank-selector{display:flex;padding:12px;gap:8px;background:rgba(20,20,35,0.5);}
+        .bank-btn{flex:1;padding:10px;border-radius:30px;border:none;font-weight:600;font-size:13px;cursor:pointer;}
+        .bank-btn.sevabank{background:#ff6b6b;color:white;}
+        .bank-btn.tombank{background:#4ecdc4;color:#1a0b2e;}
+        .bank-btn.eurobank{background:#45b7d1;color:white;}
+        .bank-btn.active{transform:scale(0.97);box-shadow:inset 0 0 0 2px white;}
+        
+        /* КАРТОЧКА БАНКА С КЛИКЕРОМ */
+        .bank-card{padding:20px;margin:16px;border-radius:32px;color:white;cursor:pointer;transition:transform 0.05s linear;text-align:center;}
+        .bank-card:active{transform:scale(0.98);}
+        .bank-card.sevabank{background:linear-gradient(135deg,#ff6b6b,#ee5a24);}
+        .bank-card.tombank{background:linear-gradient(135deg,#4ecdc4,#2c8a82);}
+        .bank-card.eurobank{background:linear-gradient(135deg,#45b7d1,#2c6e8a);}
+        .click-hint{font-size:11px;opacity:0.7;margin-top:8px;}
+        .bank-balance{font-size:42px;font-weight:bold;margin:16px 0;}
+        .bank-number{font-family:monospace;font-size:14px;background:rgba(0,0,0,0.3);display:inline-block;padding:6px 14px;border-radius:30px;margin-top:4px;}
+        
+        .section{margin:16px;padding:16px;background:rgba(255,255,255,0.05);border-radius:28px;}
+        .section-title{color:white;font-size:16px;font-weight:600;margin-bottom:12px;}
+        .send-btn{background:#ffaa33;color:#1a0b2e;}
+        .expense-btn{background:#ff4444;color:white;margin-top:8px;}
+        .send-btn:active,.expense-btn:active{transform:scale(0.97);}
+        select{width:100%;padding:12px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:30px;color:white;margin-bottom:10px;}
+        
+        .history-item{background:rgba(0,0,0,0.2);border-radius:20px;padding:10px;margin-bottom:8px;}
+        .history-type{font-size:11px;color:#aaa;}
+        
+        .hidden{display:none;}
+    </style>
+</head>
+<body>
+<div class="app">
+    <!-- ЭКРАН ВХОДА С ВЫБОРОМ БАНКА -->
+    <div id="bankLoginScreen" class="bank-login-screen">
+        <div class="bank-header">
+            <div class="bank-icon" id="loginBankIcon">🏦</div>
+            <div class="bank-title" id="loginBankTitle">Севабанк</div>
+            <div class="bank-sub">Войдите или зарегистрируйтесь</div>
+        </div>
+        
+        <div class="bank-selector-login">
+            <button class="login-bank-btn sevabank active" data-login-bank="sevabank">🏦 Севабанк</button>
+            <button class="login-bank-btn tombank" data-login-bank="tombank">🌴 Томбания</button>
+            <button class="login-bank-btn eurobank" data-login-bank="eurobank">🇪🇺 Евробанк</button>
+        </div>
+        
+        <input type="text" id="loginCardNumber" placeholder="Номер карты (16 цифр)" maxlength="19">
+        <input type="text" id="loginUserName" placeholder="Имя пользователя">
+        <input type="password" id="loginPassword" placeholder="Пароль">
+        <button id="loginBankBtn" class="login-btn">Войти</button>
+        <button id="registerBankBtn" class="register-btn">Зарегистрироваться</button>
+        <div id="bankLoginMsg" class="error-msg"></div>
+    </div>
+
+    <!-- ОСНОВНОЙ ЭКРАН КОШЕЛЬКА -->
+    <div id="mainScreen" class="main-screen">
+        <div class="bank-selector">
+            <button class="bank-btn sevabank" data-bank="sevabank">🏦 Севабанк</button>
+            <button class="bank-btn tombank" data-bank="tombank">🌴 Томбания</button>
+            <button class="bank-btn eurobank" data-bank="eurobank">🇪🇺 Евробанк</button>
+        </div>
+
+        <!-- КАРТОЧКА С КЛИКЕРОМ (нажми на баланс) -->
+        <div id="bankCard" class="bank-card sevabank">
+            <div>💳 ТЕКУЩИЙ СЧЁТ</div>
+            <div class="bank-balance" id="currentBalance">0 ₽</div>
+            <div class="bank-number" id="currentCardNumber">**** **** **** ****</div>
+            <div class="bank-number" id="currentUserName" style="margin-top:8px;">👤 —</div>
+            <div class="click-hint">👇 Нажми на баланс, чтобы получить +100 млрд ₽</div>
+        </div>
+
+        <!-- РАСХОДЫ (списание) -->
+        <div class="section">
+            <div class="section-title">💸 Расходы (списание)</div>
+            <input type="number" id="expenseAmount" placeholder="Сумма расхода (₽)">
+            <button id="expenseBtn" class="expense-btn">📉 Списать на расходы</button>
+            <div id="expenseMsg" class="error-msg"></div>
+        </div>
+
+        <!-- ПЕРЕВОД В ДРУГОЙ БАНК -->
+        <div class="section">
+            <div class="section-title">💸 Перевод в другой банк</div>
+            <select id="targetBankSelect">
+                <option value="sevabank">🏦 Севабанк</option>
+                <option value="tombank">🌴 Томбания тамбанк</option>
+                <option value="eurobank">🇪🇺 Евробанк Маркополис</option>
+            </select>
+            <input type="text" id="targetCardNumber" placeholder="Номер карты получателя (16 цифр)">
+            <input type="number" id="transferAmount" placeholder="Сумма перевода (₽)">
+            <button id="sendTransferBtn" class="send-btn">💸 Отправить перевод</button>
+            <div id="transferMsg" class="error-msg"></div>
+        </div>
+
+        <!-- ИСТОРИЯ -->
+        <div class="section">
+            <div class="section-title">📜 История операций</div>
+            <div id="historyList"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyA2xAbOiLQ07xFQkemz1yLjCtytzbmQzeU",
+        authDomain: "pinboard-5e464.firebaseapp.com",
+        projectId: "pinboard-5e464",
+        storageBucket: "pinboard-5e464.firebasestorage.app",
+        messagingSenderId: "563602804000",
+        appId: "1:563602804000:web:c045381993e5da30c35b45"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    
+    let currentUser = null;
+    let currentBank = 'sevabank';
+    let currentBankAccount = null;
+    
+    const bankInfo = {
+        sevabank: { name: 'Севабанк', icon: '🏦', color: '#ff6b6b', collection: 'sevabank_accounts' },
+        tombank: { name: 'Томбания тамбанк', icon: '🌴', color: '#4ecdc4', collection: 'tombank_accounts' },
+        eurobank: { name: 'Евробанк Маркополис', icon: '🇪🇺', color: '#45b7d1', collection: 'eurobank_accounts' }
+    };
+    
+    // ПЕРЕКЛЮЧЕНИЕ БАНКА НА ЭКРАНЕ ВХОДА
+    document.querySelectorAll(".login-bank-btn").forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll(".login-bank-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            const bank = btn.getAttribute("data-login-bank");
+            currentBank = bank;
+            const info = bankInfo[bank];
+            document.getElementById("loginBankIcon").innerHTML = info.icon;
+            document.getElementById("loginBankTitle").innerHTML = info.name;
+        };
+    });
+    
+    function updateLoginUI() {
+        const info = bankInfo[currentBank];
+        document.getElementById("loginBankIcon").innerHTML = info.icon;
+        document.getElementById("loginBankTitle").innerHTML = info.name;
+    }
+    
+    // ВХОД
+    async function loginToBank() {
+        const cardNumber = document.getElementById("loginCardNumber").value.replace(/\s/g, '');
+        const userName = document.getElementById("loginUserName").value;
+        const password = document.getElementById("loginPassword").value;
+        const msg = document.getElementById("bankLoginMsg");
+        
+        if(cardNumber.length !== 16) { msg.innerText = "❌ Номер карты: 16 цифр"; return; }
+        if(!userName) { msg.innerText = "❌ Введите имя"; return; }
+        if(!password) { msg.innerText = "❌ Введите пароль"; return; }
+        
+        const collection = bankInfo[currentBank].collection;
+        const accountDoc = await db.collection(collection).doc(cardNumber).get();
+        
+        if(!accountDoc.exists) {
+            msg.innerText = "❌ Аккаунт не найден. Зарегистрируйтесь";
+            return;
+        }
+        
+        const account = accountDoc.data();
+        if(account.password !== password) {
+            msg.innerText = "❌ Неверный пароль";
+            return;
+        }
+        
+        currentBankAccount = { cardNumber, ...account };
+        document.getElementById("bankLoginScreen").style.display = "none";
+        document.getElementById("mainScreen").style.display = "flex";
+        updateBankUI();
+        loadHistory();
+    }
+    
+    // РЕГИСТРАЦИЯ
+    async function registerInBank() {
+        const cardNumber = document.getElementById("loginCardNumber").value.replace(/\s/g, '');
+        const userName = document.getElementById("loginUserName").value;
+        const password = document.getElementById("loginPassword").value;
+        const msg = document.getElementById("bankLoginMsg");
+        
+        if(cardNumber.length !== 16) { msg.innerText = "❌ Номер карты: 16 цифр"; return; }
+        if(!userName) { msg.innerText = "❌ Введите имя"; return; }
+        if(password.length < 3) { msg.innerText = "❌ Пароль минимум 3 символа"; return; }
+        
+        const collection = bankInfo[currentBank].collection;
+        const existing = await db.collection(collection).doc(cardNumber).get();
+        if(existing.exists) {
+            msg.innerText = "❌ Аккаунт с такой картой уже существует";
+            return;
+        }
+        
+        await db.collection(collection).doc(cardNumber).set({
+            userName: userName,
+            password: password,
+            balance: 1000,
+            cardNumber: cardNumber,
+            createdAt: new Date()
+        });
+        
+        msg.innerText = "✅ Регистрация успешна! Теперь войдите";
+        msg.style.color = "#88ff88";
+        setTimeout(() => { msg.innerText = ""; }, 2000);
+    }
+    
+    // ОБНОВЛЕНИЕ UI
+    function updateBankUI() {
+        if(!currentBankAccount) return;
+        const info = bankInfo[currentBank];
+        const cardDiv = document.getElementById("bankCard");
+        cardDiv.className = `bank-card ${currentBank}`;
+        document.getElementById("currentBalance").innerText = currentBankAccount.balance.toLocaleString() + " ₽";
+        document.getElementById("currentCardNumber").innerText = formatCard(currentBankAccount.cardNumber);
+        document.getElementById("currentUserName").innerHTML = `👤 ${currentBankAccount.userName}`;
+        
+        document.querySelectorAll(".bank-btn").forEach(btn => {
+            btn.classList.remove("active");
+            if(btn.getAttribute("data-bank") === currentBank) btn.classList.add("active");
+        });
+        
+        const select = document.getElementById("targetBankSelect");
+        select.innerHTML = `
+            <option value="sevabank" ${currentBank !== 'sevabank' ? 'selected' : ''}>🏦 Севабанк</option>
+            <option value="tombank" ${currentBank !== 'tombank' ? 'selected' : ''}>🌴 Томбания тамбанк</option>
+            <option value="eurobank" ${currentBank !== 'eurobank' ? 'selected' : ''}>🇪🇺 Евробанк Маркополис</option>
+        `;
+    }
+    
+    function formatCard(card) {
+        if(!card) return "**** **** **** ****";
+        return card.slice(0,4) + " **** **** " + card.slice(-4);
+    }
+    
+    // ========== КЛИКЕР ==========
+    async function clickerAddMoney() {
+        if(!currentBankAccount) return;
+        const amount = 100000000000; // 100 миллиардов
+        const newBalance = currentBankAccount.balance + amount;
+        
+        const collection = bankInfo[currentBank].collection;
+        const userRef = db.collection(collection).doc(currentBankAccount.cardNumber);
+        await userRef.update({ balance: newBalance });
+        
+        await userRef.collection("history").add({
+            type: "clicker",
+            amount: amount,
+            date: new Date().toLocaleString(),
+            timestamp: new Date()
+        });
+        
+        currentBankAccount.balance = newBalance;
+        updateBankUI();
+        loadHistory();
+        
+        // Анимация нажатия
+        const balanceEl = document.getElementById("currentBalance");
+        balanceEl.style.transform = "scale(1.05)";
+        setTimeout(() => balanceEl.style.transform = "", 150);
+    }
+    
+    // ========== РАСХОДЫ (СПИСАНИЕ) ==========
+    async function addExpense() {
+        if(!currentBankAccount) return;
+        const amount = parseFloat(document.getElementById("expenseAmount").value);
+        const msg = document.getElementById("expenseMsg");
+        
+        if(amount <= 0 || isNaN(amount)) {
+            msg.innerText = "❌ Введите сумму расхода";
+            return;
+        }
+        if(amount > currentBankAccount.balance) {
+            msg.innerText = `❌ Недостаточно средств: ${currentBankAccount.balance.toLocaleString()} ₽`;
+            return;
+        }
+        
+        const newBalance = currentBankAccount.balance - amount;
+        const collection = bankInfo[currentBank].collection;
+        const userRef = db.collection(collection).doc(currentBankAccount.cardNumber);
+        await userRef.update({ balance: newBalance });
+        
+        await userRef.collection("history").add({
+            type: "expense",
+            amount: -amount,
+            date: new Date().toLocaleString(),
+            timestamp: new Date()
+        });
+        
+        currentBankAccount.balance = newBalance;
+        updateBankUI();
+        loadHistory();
+        
+        msg.innerText = `✅ Списано ${amount.toLocaleString()} ₽ на расходы`;
+        msg.style.color = "#88ff88";
+        document.getElementById("expenseAmount").value = "";
+        setTimeout(() => { msg.innerText = ""; }, 2000);
+    }
+    
+    // ПЕРЕВОД В ДРУГОЙ БАНК
+    async function sendTransfer() {
+        if(!currentBankAccount) return;
+        const targetBank = document.getElementById("targetBankSelect").value;
+        const targetCard = document.getElementById("targetCardNumber").value.replace(/\s/g, '');
+        const amount = parseFloat(document.getElementById("transferAmount").value);
+        const msg = document.getElementById("transferMsg");
+        
+        if(targetBank === currentBank) { msg.innerText = "❌ Нельзя перевести в тот же банк"; return; }
+        if(targetCard.length !== 16) { msg.innerText = "❌ Номер карты: 16 цифр"; return; }
+        if(amount <= 0 || isNaN(amount)) { msg.innerText = "❌ Сумма должна быть больше 0"; return; }
+        if(amount > currentBankAccount.balance) { msg.innerText = `❌ Недостаточно средств: ${currentBankAccount.balance.toLocaleString()} ₽`; return; }
+        
+        const targetCollection = bankInfo[targetBank].collection;
+        const targetAccount = await db.collection(targetCollection).doc(targetCard).get();
+        
+        if(!targetAccount.exists) {
+            msg.innerText = "❌ Получатель не зарегистрирован в этом банке";
+            return;
+        }
+        
+        const senderRef = db.collection(bankInfo[currentBank].collection).doc(currentBankAccount.cardNumber);
+        await senderRef.update({ balance: currentBankAccount.balance - amount });
+        
+        const targetData = targetAccount.data();
+        await db.collection(targetCollection).doc(targetCard).update({ balance: targetData.balance + amount });
+        
+        await senderRef.collection("history").add({
+            type: "send",
+            amount: -amount,
+            targetBank: bankInfo[targetBank].name,
+            targetCard: targetCard,
+            date: new Date().toLocaleString(),
+            timestamp: new Date()
+        });
+        
+        await db.collection(targetCollection).doc(targetCard).collection("history").add({
+            type: "receive",
+            amount: amount,
+            fromBank: bankInfo[currentBank].name,
+            fromCard: currentBankAccount.cardNumber,
+            date: new Date().toLocaleString(),
+            timestamp: new Date()
+        });
+        
+        currentBankAccount.balance -= amount;
+        updateBankUI();
+        loadHistory();
+        
+        msg.innerText = `✅ Переведено ${amount.toLocaleString()} ₽ в ${bankInfo[targetBank].name}`;
+        msg.style.color = "#88ff88";
+        document.getElementById("targetCardNumber").value = "";
+        document.getElementById("transferAmount").value = "";
+        setTimeout(() => { msg.innerText = ""; }, 3000);
+    }
+    
+    async function loadHistory() {
+        if(!currentBankAccount) return;
+        const historyRef = db.collection(bankInfo[currentBank].collection).doc(currentBankAccount.cardNumber).collection("history");
+        const snapshot = await historyRef.orderBy("timestamp", "desc").limit(20).get();
+        const container = document.getElementById("historyList");
+        
+        if(snapshot.empty) {
+            container.innerHTML = '<div style="text-align:center;color:#888;padding:20px;">Нет операций</div>';
+            return;
+        }
+        
+        let html = "";
+        snapshot.forEach(doc => {
+            const h = doc.data();
+            let typeText = "";
+            if(h.type === "clicker") typeText = "🖱️ Кликер +100 млрд";
+            else if(h.type === "expense") typeText = "📉 Расходы";
+            else if(h.type === "send") typeText = "📤 Исходящий перевод";
+            else if(h.type === "receive") typeText = "📥 Входящий перевод";
+            
+            html += `<div class="history-item">
+                        <div>${typeText}</div>
+                        <div>${h.amount > 0 ? '+' : ''}${h.amount.toLocaleString()} ₽</div>
+                        <div class="history-type">${h.targetBank ? `${h.targetBank} → ${formatCard(h.targetCard)}` : ''} ${h.date}</div>
+                    </div>`;
+        });
+        container.innerHTML = html;
+    }
+    
+    // ПЕРЕКЛЮЧЕНИЕ БАНКА В КОШЕЛЬКЕ
+    async function switchBank(bank) {
+        if(!currentBankAccount) return;
+        const collection = bankInfo[bank].collection;
+        const accountDoc = await db.collection(collection).doc(currentBankAccount.cardNumber).get();
+        
+        if(!accountDoc.exists) {
+            alert(`У вас нет аккаунта в ${bankInfo[bank].name}. Зарегистрируйтесь сначала.`);
+            return;
+        }
+        
+        currentBank = bank;
+        currentBankAccount = { cardNumber: currentBankAccount.cardNumber, ...accountDoc.data() };
+        updateBankUI();
+        loadHistory();
+    }
+    
+    function logoutFromBank() {
+        currentBankAccount = null;
+        document.getElementById("mainScreen").style.display = "none";
+        document.getElementById("bankLoginScreen").style.display = "block";
+        document.getElementById("loginCardNumber").value = "";
+        document.getElementById("loginUserName").value = "";
+        document.getElementById("loginPassword").value = "";
+        currentBank = 'sevabank';
+        updateLoginUI();
+    }
+    
+    // НАВИГАЦИЯ
+    document.querySelectorAll(".bank-btn").forEach(btn => {
+        btn.onclick = () => switchBank(btn.getAttribute("data-bank"));
+    });
+    
+    document.getElementById("sendTransferBtn").onclick = sendTransfer;
+    document.getElementById("loginBankBtn").onclick = loginToBank;
+    document.getElementById("registerBankBtn").onclick = registerInBank;
+    document.getElementById("expenseBtn").onclick = addExpense;
+    document.getElementById("logoutBtn")?.addEventListener("click", logoutFromBank);
+    
+    // КЛИКЕР НА КАРТОЧКУ
+    document.getElementById("bankCard").onclick = clickerAddMoney;
+    
+    updateLoginUI();
+</script>
+</body>
+</html>
